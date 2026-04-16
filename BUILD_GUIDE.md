@@ -1,5 +1,40 @@
 # 掼蛋 AI 眼镜助手 - 构建与部署指南
 
+## 🚀 快速开始（5 分钟部署）
+
+### 完整操作流程
+
+```bash
+# 步骤 1：启用雷鸟 X3 Pro 开发者模式
+# 在眼镜上：设置 → 关于设备 → 连续点击「版本号」7 次 → 返回设置 → 开发者选项 → 开启 USB 调试
+
+# 步骤 2：连接眼镜到电脑
+# 使用 USB-C 数据线连接眼镜和电脑
+
+# 步骤 3：验证设备连接
+adb devices
+# 应输出：序列号    device
+
+# 步骤 4：构建 APK
+./gradlew clean assembleDebug
+
+# 步骤 5：安装到眼镜
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+# 步骤 6：授予必要权限
+adb shell appops set com.example.guandanassistant CAMERA allow
+adb shell appops set com.example.guandanassistant SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.example.guandanassistant RECORD_AUDIO allow
+
+# 步骤 7：启动应用
+adb shell am start -n com.example.guandanassistant/.MainActivity
+
+# 步骤 8：验证运行
+adb logcat | grep GuandanAssistant
+```
+
+---
+
 ## 📋 前置准备
 
 ### 1. 开发环境
@@ -23,20 +58,59 @@ java -version  # 应显示 17.x.x
 
 ### 3. 雷鸟 X3 Pro 设备准备
 
+#### 启用开发者模式（详细步骤）
+
+1. **佩戴眼镜**并确保已开机
+2. **进入设置**：通过语音指令"打开设置"或手势操作
+3. **找到关于设备**：设置 → 系统 → 关于设备
+4. **激活开发者模式**：连续点击「版本号」7 次，会提示"您已成为开发者"
+5. **返回设置主菜单**，找到新出现的「开发者选项」
+6. **开启 USB 调试**：勾选确认
+
+#### 连接设备
+
 ```bash
-# 启用开发者模式
-设置 → 关于设备 → 连续点击「版本号」7 次
+# 使用 USB-C 数据线连接眼镜和电脑
 
-# 启用 USB 调试
-设置 → 开发者选项 → USB 调试（开启）
+# 验证连接
+adb devices
 
-# 连接电脑
-adb devices  # 应显示设备序列号
+# 预期输出示例：
+# List of devices attached
+# X3PRO20240101    device
+
+# 如果显示 unauthorized，请在眼镜上确认授权弹窗
+```
+
+#### 雷鸟 X3 Pro 特定配置
+
+```bash
+# 检查设备型号
+adb shell getprop ro.product.model
+
+# 检查 Android 版本（应为 Android 10+）
+adb shell getprop ro.build.version.release
+
+# 检查屏幕分辨率（用于 UI 适配）
+adb shell wm size
+# 雷鸟 X3 Pro 典型值：等效 1920x720（双目合计）
 ```
 
 ---
 
 ## 🔨 构建方式
+
+### ⚡ 推荐：命令行快速构建
+
+```bash
+# 清理并构建 Debug 版（最常用）
+./gradlew clean assembleDebug
+
+# 构建产物位置
+ls -lh app/build/outputs/apk/debug/app-debug.apk
+
+# 预计大小：15-25 MB（取决于是否包含 ML 模型）
+```
 
 ### 方式一：Android Studio 图形化构建
 
@@ -95,6 +169,51 @@ ls -lh app/build/outputs/apk/
 
 ## 📲 安装到设备
 
+### 🎯 雷鸟 X3 Pro 专用安装流程
+
+#### 方式一：ADB 一键安装（推荐）
+
+```bash
+# 完整安装脚本
+#!/bin/bash
+
+echo "🔍 检测设备..."
+adb devices | grep device
+
+if [ $? -ne 0 ]; then
+    echo "❌ 未检测到设备，请检查 USB 连接和开发者模式"
+    exit 1
+fi
+
+echo "🔨 构建 APK..."
+./gradlew clean assembleDebug
+
+if [ $? -ne 0 ]; then
+    echo "❌ 构建失败"
+    exit 1
+fi
+
+echo "📲 安装应用..."
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+
+echo "🔐 授予权限..."
+adb shell appops set com.example.guandanassistant CAMERA allow
+adb shell appops set com.example.guandanassistant SYSTEM_ALERT_WINDOW allow
+adb shell appops set com.example.guandanassistant RECORD_AUDIO allow
+adb shell appops set com.example.guandanassistant POST_NOTIFICATIONS allow
+
+echo "🚀 启动应用..."
+adb shell am start -n com.example.guandanassistant/.MainActivity
+
+echo "✅ 完成！请在眼镜上查看应用"
+```
+
+保存为 `deploy_to_x3.sh`，执行：
+```bash
+chmod +x deploy_to_x3.sh
+./deploy_to_x3.sh
+```
+
 ### 方式一：ADB 直接安装
 
 ```bash
@@ -143,6 +262,26 @@ adb usb
 
 ## 🧪 调试指南
 
+### 雷鸟 X3 Pro 专属调试命令
+
+```bash
+# 查看眼镜电池状态
+adb shell dumpsys battery
+
+# 查看眼镜温度（防止过热降频）
+adb shell cat /sys/class/thermal/thermal_zone*/temp
+
+# 监控应用 CPU 占用
+watch -n 1 'adb shell top -b -n 1 | grep com.example.guandanassistant'
+
+# 抓取崩溃日志
+adb logcat -d > crash_$(date +%Y%m%d_%H%M%S).log
+
+# 截屏（用于问题复现）
+adb shell screencap -p /sdcard/screenshot.png
+adb pull /sdcard/screenshot.png
+```
+
 ### 查看日志
 
 ```bash
@@ -190,6 +329,54 @@ adb pull /sdcard/heap.hprof
 
 ## ⚙️ 配置说明
 
+### 雷鸟 X3 Pro 特定优化
+
+#### 1. 显示适配
+
+雷鸟 X3 Pro 采用光波导显示方案，需注意：
+
+```kotlin
+// MainActivity.kt - 调整 UI 亮度和对比度
+window.attributes = window.attributes.apply {
+    screenBrightness = 0.8f  // 提高亮度（0.0-1.0）
+}
+
+// 使用高对比度配色
+// 推荐：白底黑字或黑底黄字，避免低对比度颜色
+```
+
+#### 2. 交互适配
+
+```kotlin
+// 支持语音控制入口
+// 在 AndroidManifest.xml 中添加
+<intent-filter>
+    <action android:name="android.intent.action.VOICE_COMMAND" />
+</intent-filter>
+
+// 支持手势操作
+// 使用 MotionEvent 检测头部姿态变化
+override fun onTouchEvent(event: MotionEvent): Boolean {
+    // 实现简单的手势识别
+}
+```
+
+#### 3. 功耗优化
+
+```kotlin
+// CameraAnalyzer.kt - 根据电量动态调整
+val batteryLevel = context.registerReceiver(
+    null, 
+    IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+)?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: 100
+
+private val ANALYSIS_INTERVAL = when {
+    batteryLevel < 20 -> 2000L  // 低电量模式
+    batteryLevel < 50 -> 1000L  // 节能模式
+    else -> 500L                // 正常模式
+}
+```
+
 ### 1. OCR API 密钥配置
 
 编辑 `app/build.gradle.kts`：
@@ -229,6 +416,83 @@ adb shell pm clear com.guandan.assistant
 ---
 
 ## 🐛 常见问题排查
+
+### 雷鸟 X3 Pro 特有問題
+
+#### 问题 1：眼镜无法被 ADB 识别
+
+```bash
+# 解决方案
+# 1. 重新插拔 USB-C 数据线
+# 2. 尝试不同的 USB 端口（优先使用 USB 3.0）
+# 3. 在眼镜上重新确认 USB 调试授权
+# 4. 重启 ADB 服务
+adb kill-server
+adb start-server
+adb devices
+
+# 5. 如仍无效，重启眼镜
+adb reboot
+```
+
+#### 问题 2：应用安装后无法启动
+
+```bash
+# 查看启动日志
+adb logcat | grep -E "(GuandanAssistant|AndroidRuntime)"
+
+# 清除应用数据重试
+adb shell pm clear com.example.guandanassistant
+
+# 卸载后重新安装
+adb uninstall com.example.guandanassistant
+adb install app/build/outputs/apk/debug/app-debug.apk
+```
+
+#### 问题 3：悬浮窗在眼镜上显示异常
+
+```bash
+# 雷鸟 X3 Pro 的悬浮窗需要特殊适配
+# 检查权限
+adb shell dumpsys appops com.example.guandanassistant | grep SYSTEM_ALERT_WINDOW
+
+# 重新授权
+adb shell appops set com.example.guandanassistant SYSTEM_ALERT_WINDOW allow
+
+# 如仍无效，尝试调整悬浮窗类型
+# 在 HUDOverlayService.kt 中修改：
+# overlayParams.type = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+```
+
+#### 问题 4：相机画面方向不正确
+
+```bash
+# 雷鸟 X3 Pro 相机可能需要旋转适配
+# 查看相机信息
+adb shell dumpsys media.camera
+
+# 在 CameraPreview.kt 中调整：
+val rotation = when (display.rotation) {
+    Surface.ROTATION_0 -> 0
+    Surface.ROTATION_90 -> 90
+    Surface.ROTATION_180 -> 180
+    Surface.ROTATION_270 -> 270
+    else -> 0
+}
+```
+
+#### 问题 5：眼镜过热导致降频
+
+```bash
+# 监控温度
+adb shell cat /sys/class/thermal/thermal_zone0/temp
+
+# 降低分析频率
+# 在 CameraAnalyzer.kt 中增加 ANALYSIS_INTERVAL
+
+# 暂停非必要功能
+# 暂时关闭语音播报、减少 HUD 刷新率
+```
 
 ### 问题 1：无法识别到设备
 
@@ -300,6 +564,49 @@ curl -X POST https://models.csdn.net/v1/images/ocr \
 
 ## 📊 性能优化建议
 
+### 雷鸟 X3 Pro 硬件特性
+
+| 参数 | 规格 | 优化建议 |
+|------|------|----------|
+| 处理器 | 高通 XR1 平台 | 避免多线程过度竞争 |
+| 内存 | 3GB LPDDR4X | 控制应用在 300MB 以内 |
+| 存储 | 32GB UFS | 定期清理缓存 |
+| 电池 | 约 4 小时续航 | 智能功耗管理 |
+| 显示 | MicroLED 光波导 | 高对比度 UI 设计 |
+
+#### 针对性优化
+
+```kotlin
+// 1. 内存优化
+Runtime.getRuntime().let { runtime ->
+    val maxMemory = runtime.maxMemory() / 1024 / 1024
+    if (maxMemory < 256) {
+        // 低内存模式：降低图片质量
+        BitmapFactory.Options().apply {
+            inSampleSize = 2  // 降采样
+        }
+    }
+}
+
+// 2. 功耗优化
+val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+val isPowerSaveMode = powerManager.isPowerSaveMode
+
+if (isPowerSaveMode) {
+    // 省电模式：降低 OCR 频率
+    ANALYSIS_INTERVAL = 2000L
+}
+
+// 3. 热管理
+val thermalThrottling = object : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        // 接收温度警告，降低负载
+        ANALYSIS_INTERVAL *= 2
+    }
+}
+registerReceiver(thermalThrottling, IntentFilter("android.os.action.DEVICE_IDLE_MODE_CHANGED"))
+```
+
 ### 1. 降低功耗
 
 ```kotlin
@@ -336,6 +643,98 @@ implementation("io.coil-kt:coil-compose:2.5.0")
 ---
 
 ## 📦 发布准备
+
+### 雷鸟 X3 Pro 兼容性测试清单
+
+- [ ] **基础功能**
+  - [ ] 应用正常安装
+  - [ ] 应用正常启动
+  - [ ] 主界面渲染正常
+  - [ ] 导航交互流畅
+
+- [ ] **相机功能**
+  - [ ] 相机预览正常显示
+  - [ ] 预览分辨率适配眼镜屏幕
+  - [ ] 自动对焦工作正常
+  - [ ] 长时间运行不发热
+
+- [ ] **OCR 识别**
+  - [ ] 卡牌识别准确率 > 90%
+  - [ ] 识别延迟 < 500ms
+  - [ ] 弱光环境可用
+  - [ ] 不同角度可识别
+
+- [ ] **HUD 悬浮窗**
+  - [ ] 悬浮窗正常显示
+  - [ ] 位置不遮挡关键视野
+  - [ ] 透明度适中
+  - [ ] 可手动关闭
+
+- [ ] **语音功能**
+  - [ ] 语音播报清晰
+  - [ ] 音量适中
+  - [ ] 支持静音模式
+
+- [ ] **功耗测试**
+  - [ ] 连续运行 1 小时电量消耗 < 25%
+  - [ ] 待机功耗可接受
+  - [ ] 充电时可正常使用
+
+- [ ] **稳定性测试**
+  - [ ] 连续运行 2 小时无崩溃
+  - [ ] 内存无泄漏
+  - [ ] 后台切换正常
+
+---
+
+## 📞 技术支持
+
+### 雷鸟官方资源
+
+- **开发者文档**：https://developer.tbh.com/
+- **社区论坛**：https://community.tbh.com/
+- **技术支持邮箱**：developer@tbh.com
+
+### 本项目问题反馈
+
+如遇到问题，请提供以下信息：
+
+1. 设备型号和系统版本
+   ```bash
+   adb shell getprop ro.build.display.id
+   ```
+2. 应用版本号
+   ```bash
+   adb shell dumpsys package com.example.guandanassistant | grep versionName
+   ```
+3. 完整日志
+   ```bash
+   adb logcat -d > crash_log.txt
+   ```
+4. 问题复现步骤（越详细越好）
+
+---
+
+## 🎯 最佳实践总结
+
+### 开发阶段
+1. 始终使用 Debug 版本进行开发和测试
+2. 保持 ADB 日志实时监控
+3. 频繁在真机上测试，不要仅依赖模拟器
+
+### 部署阶段
+1. 使用自动化脚本一键部署
+2. 确保所有必要权限已授予
+3. 首次启动后验证所有核心功能
+
+### 生产发布
+1. 必须使用 Release 签名版本
+2. 完成全部兼容性测试清单
+3. 准备回滚方案（保留上一稳定版本 APK）
+
+---
+
+**祝使用愉快！** 🎉
 
 ### 1. 配置签名
 
