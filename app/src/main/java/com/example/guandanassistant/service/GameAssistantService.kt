@@ -207,16 +207,16 @@ class GameAssistantService : LifecycleService() {
         }
     }
     
+    @androidx.camera.core.ExperimentalGetImage
     private fun ImageProxy.toBitmap(): Bitmap {
+        val image = image ?: return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        
         val buffer = planes[0].buffer
         val bytes = ByteArray(buffer.remaining())
         buffer.get(bytes)
         
-        return Bitmap.createBitmap(
-            width,
-            height,
-            Bitmap.Config.ARGB_8888
-        ).apply {
+        // 对于 RGBA_8888 格式，直接使用字节数组创建 Bitmap
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
             copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(bytes))
         }
     }
@@ -357,8 +357,8 @@ class GameAssistantService : LifecycleService() {
                 )
             }
             
-            database.cardDao().insertAll(entities)
-            _playedCards.value = database.cardDao().getAllPlayedCards()
+            database.cardDao().insertCards(entities)
+            _playedCards.value = database.cardDao().getRecentCards(100)
         }
     }
     

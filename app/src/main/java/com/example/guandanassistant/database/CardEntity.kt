@@ -55,3 +55,10 @@ object CardType {
     const val STEEL_PLATE = 7    // 钢板（两连三）
     const val FOUR_WITH_TWO = 8  // 四带二
 }
+
+/**
+ * 将 CardEntity 转换为 Card
+ */
+fun CardEntity.toCard(): com.example.guandanassistant.logic.Card {
+    return com.example.guandanassistant.logic.Card(rank, suit)
+}

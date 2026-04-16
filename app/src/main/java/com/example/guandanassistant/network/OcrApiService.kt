@@ -127,7 +127,7 @@ class OcrApiService {
         var blockCount = 0
         
         for (block in result.textBlocks) {
-            blockConfidence := block.confidence ?: 0f
+            val blockConfidence = block.confidence ?: 0f
             totalConfidence += blockConfidence
             blockCount++
             

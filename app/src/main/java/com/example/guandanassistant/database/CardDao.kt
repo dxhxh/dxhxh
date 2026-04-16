@@ -24,6 +24,9 @@ interface CardDao {
     @Query("SELECT * FROM played_cards ORDER BY timestamp DESC")
     fun getAllCards(): Flow<List<CardEntity>>
     
+    @Query("SELECT * FROM played_cards ORDER BY timestamp DESC")
+    suspend fun getAllPlayedCards(): List<CardEntity>
+    
     @Query("SELECT * FROM played_cards ORDER BY timestamp DESC LIMIT :limit")
     suspend fun getRecentCards(limit: Int = 50): List<CardEntity>
     
