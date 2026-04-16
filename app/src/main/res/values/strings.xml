@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">掼蛋助手</string>
+    <string name="permission_required">需要权限</string>
+    <string name="camera_permission_desc">需要使用摄像头识别牌面</string>
+    <string name="overlay_permission_desc">需要悬浮窗权限显示提示</string>
+    <string name="grant_permission">去授权</string>
+    <string name="start_service">启动服务</string>
+    <string name="stop_service">停止服务</string>
+    <string name="notification_channel_name">掼蛋助手服务</string>
+    <string name="notification_text">正在运行牌面识别</string>
+    <string name="hud_suggestion_title">建议出牌</string>
+    <string name="hud_played_title">已出牌</string>
+    <string name="no_suggestion">等待识别</string>
+    <string name="no_record">暂无记录</string>
+</resources>
