@@ -6,13 +6,15 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [CardEntity::class],
-    version = 1,
+    entities = [CardEntity::class, GameEntity::class, PlayRecordEntity::class],
+    version = 2,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
     
     abstract fun cardDao(): CardDao
+    
+    abstract fun gameRecordDao(): GameRecordDao
     
     companion object {
         @Volatile

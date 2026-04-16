@@ -99,6 +99,10 @@ dependencies {
     // OkHttp for API calls
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 
+    // ML Kit Vision (OCR)
+    implementation("com.google.mlkit:text-recognition-chinese:16.0.0")
+    implementation("com.google.mlkit:text-recognition-core:16.0.0")
+
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
 

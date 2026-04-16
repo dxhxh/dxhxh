@@ -1,12 +1,15 @@
 package com.example.guandanassistant.service
 
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.Build
 import android.os.IBinder
+import android.speech.tts.TextToSpeech
 import android.view.Gravity
 import android.view.WindowManager
+import android.widget.Toast
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -24,10 +27,12 @@ import com.example.guandanassistant.logic.Card
 /**
  * HUD 悬浮窗服务 - 在 AI 眼镜上显示半透明提示层
  */
-class HUDOverlayService : Service() {
+class HUDOverlayService : Service(), TextToSpeech.OnInitListener {
     
     private var hudView: ComposeView? = null
     private var windowManager: WindowManager? = null
+    private var tts: TextToSpeech? = null
+    private var isTtsReady = false
     
     companion object {
         var instance: HUDOverlayService? = null
@@ -35,6 +40,7 @@ class HUDOverlayService : Service() {
         
         var suggestionText: String by mutableStateOf("等待识别...")
         var playedCardsList: List<Card> by mutableStateOf(emptyList())
+        var isVoiceEnabled: Boolean = true
         
         fun updateSuggestion(text: String) {
             suggestionText = text
@@ -45,12 +51,24 @@ class HUDOverlayService : Service() {
             playedCardsList = cards
             instance?.refreshView()
         }
+        
+        fun speak(text: String) {
+            instance?.speakText(text)
+        }
+        
+        fun setVoiceEnabled(enabled: Boolean) {
+            isVoiceEnabled = enabled
+        }
     }
     
     override fun onCreate() {
         super.onCreate()
         instance = this
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        
+        // 初始化 TTS
+        tts = TextToSpeech(this, this)
+        
         createHudOverlay()
     }
     
@@ -59,6 +77,27 @@ class HUDOverlayService : Service() {
     }
     
     override fun onBind(intent: Intent?): IBinder? = null
+    
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val result = tts?.setLanguage(java.util.Locale.CHINESE)
+            if (result == TextToSpeech.LANG_MISSING_DATA || 
+                result == TextToSpeech.LANG_NOT_SUPPORTED) {
+                Toast.makeText(this, "TTS 语言不支持", Toast.LENGTH_SHORT).show()
+            } else {
+                isTtsReady = true
+            }
+        }
+    }
+    
+    /**
+     * 语音播报文本
+     */
+    private fun speakText(text: String) {
+        if (!isVoiceEnabled || !isTtsReady) return
+        
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, null)
+    }
     
     /**
      * 创建 HUD 悬浮窗
@@ -109,6 +148,12 @@ class HUDOverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         instance = null
+        
+        // 释放 TTS 资源
+        tts?.stop()
+        tts?.shutdown()
+        tts = null
+        
         hudView?.let { windowManager?.removeView(it) }
         hudView = null
     }

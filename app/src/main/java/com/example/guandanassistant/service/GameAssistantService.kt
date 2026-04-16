@@ -16,7 +16,10 @@ import com.example.guandanassistant.GuandanApplication
 import com.example.guandanassistant.database.AppDatabase
 import com.example.guandanassistant.database.CardEntity
 import com.example.guandanassistant.logic.Card
+import com.example.guandanassistant.logic.CardTypeRecognizer
+import com.example.guandanassistant.logic.PlayStrategy
 import com.example.guandanassistant.network.OcrApiService
+import com.example.guandanassistant.service.HUDOverlayService
 import com.example.guandanassistant.vision.CameraAnalyzer
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -187,6 +190,10 @@ class GameAssistantService : LifecycleService() {
                     // 计算最佳出牌建议
                     val suggestionText = calculateSuggestion(cards)
                     _suggestion.value = suggestionText
+                    
+                    // 更新 HUD 显示并语音播报
+                    HUDOverlayService.updateSuggestion(suggestionText)
+                    HUDOverlayService.speak(suggestionText)
                 }
                 
             } catch (e: Exception) {
@@ -216,18 +223,125 @@ class GameAssistantService : LifecycleService() {
     
     private suspend fun calculateSuggestion(hand: List<Card>): String {
         return withContext(Dispatchers.Default) {
-            // TODO: 集成本地 AI 策略计算
-            // 目前返回简单提示
-            when {
-                hand.isEmpty() -> "等待识别..."
-                hand.size < 5 -> "手牌不足，等待发牌"
-                else -> {
-                    val hasBomb = hand.groupingBy { it.rank }.eachCount().any { it.value >= 4 }
-                    if (hasBomb) "有炸弹！考虑保留" 
-                    else "建议先出单张或小对子"
+            if (hand.isEmpty()) {
+                return@withContext "等待识别..."
+            }
+            
+            if (hand.size < 5) {
+                return@withContext "手牌不足，等待发牌"
+            }
+            
+            try {
+                // 使用策略引擎计算最佳出牌
+                val lastPlayedCards = _playedCards.value.takeLast(5).map { 
+                    Card(it.rank, it.suit) 
                 }
+                
+                val lastPlayResult = if (lastPlayedCards.isNotEmpty()) {
+                    CardTypeRecognizer.recognize(lastPlayedCards)
+                } else {
+                    null
+                }
+                
+                val bestPlay = PlayStrategy.calculateBestPlay(
+                    handCards = hand,
+                    lastPlayed = lastPlayResult,
+                    playedHistory = _playedCards.value,
+                    isMyTurn = true
+                )
+                
+                if (bestPlay.isEmpty()) {
+                    // 无法管牌或自由出牌
+                    val handType = CardTypeRecognizer.recognize(hand)
+                    return@withContext buildSuggestionText(hand, handType, null)
+                } else {
+                    val playType = CardTypeRecognizer.recognize(bestPlay)
+                    return@withContext buildSuggestionText(bestPlay, playType, lastPlayResult)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+                return@withContext "建议：${getSimpleSuggestion(hand)}"
             }
         }
+    }
+    
+    /**
+     * 构建建议文本
+     */
+    private fun buildSuggestionText(
+        cards: List<Card>,
+        playType: com.example.guandanassistant.logic.CardTypeResult?,
+        lastPlay: com.example.guandanassistant.logic.CardTypeResult?
+    ): String {
+        if (playType == null || cards.isEmpty()) {
+            return "建议过牌"
+        }
+        
+        val cardNames = cards.joinToString(" ") { it.toString() }
+        val typeName = getPlayTypeName(playType.type)
+        
+        return if (lastPlay != null && lastPlay.type != com.example.guandanassistant.logic.CardType.UNKNOWN) {
+            "管牌：$cardNames（$typeName）"
+        } else {
+            "出牌：$cardNames（$typeName）"
+        }
+    }
+    
+    /**
+     * 获取牌型名称
+     */
+    private fun getPlayTypeName(type: com.example.guandanassistant.logic.CardType): String {
+        return when (type) {
+            com.example.guandanassistant.logic.CardType.SINGLE -> "单张"
+            com.example.guandanassistant.logic.CardType.PAIR -> "对子"
+            com.example.guandanassistant.logic.CardType.TRIPLE -> "三张"
+            com.example.guandanassistant.logic.CardType.BOMB -> "炸弹"
+            com.example.guandanassistant.logic.CardType.KING_BOMB -> "王炸"
+            com.example.guandanassistant.logic.CardType.TRIPLE_WITH_ONE -> "三带一"
+            com.example.guandanassistant.logic.CardType.TRIPLE_WITH_PAIR -> "三带二"
+            com.example.guandanassistant.logic.CardType.TWO_TRIPLES -> "木板"
+            com.example.guandanassistant.logic.CardType.STEEL_PLATE -> "钢板"
+            com.example.guandanassistant.logic.CardType.STRAIGHT -> "顺子"
+            com.example.guandanassistant.logic.CardType.CONSECUTIVE_PAIRS -> "连对"
+            com.example.guandanassistant.logic.CardType.FOUR_WITH_TWO -> "四带二"
+            com.example.guandanassistant.logic.CardType.FOUR_WITH_TWO_PAIRS -> "四带两对"
+            else -> "未知"
+        }
+    }
+    
+    /**
+     * 简单建议（fallback）
+     */
+    private fun getSimpleSuggestion(hand: List<Card>): String {
+        val sorted = hand.sortedBy { it.rank }
+        val rankCount = sorted.groupingBy { it.rank }.eachCount()
+        
+        // 找最小的单张
+        val singleMin = rankCount.entries.find { it.value == 1 }?.key
+        if (singleMin != null) {
+            val card = sorted.first { it.rank == singleMin }
+            return "建议出 $card"
+        }
+        
+        // 找最小的对子
+        val pairMin = rankCount.entries.find { it.value == 2 }?.key
+        if (pairMin != null) {
+            return "建议出对$pairMin"
+        }
+        
+        // 找最小的三张
+        val tripleMin = rankCount.entries.find { it.value == 3 }?.key
+        if (tripleMin != null) {
+            return "建议出三张$tripleMin"
+        }
+        
+        // 检查是否有炸弹
+        val bombRank = rankCount.entries.find { it.value == 4 }?.key
+        if (bombRank != null) {
+            return "有炸弹！建议保留"
+        }
+        
+        return "建议出最小牌"
     }
     
     /**
