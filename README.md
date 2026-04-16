@@ -1,165 +1,209 @@
-# 掼蛋 AI 助手 - 雷鸟 X3 Pro 专用版
+# 掼蛋 AI 眼镜助手
 
-一款专为雷鸟 X3 Pro AI 眼镜设计的掼蛋游戏辅助应用，通过摄像头实时识别牌面，AI 分析并给出最佳出牌建议。
+一款专为雷鸟 X3 Pro AI 眼镜设计的掼蛋游戏辅助应用，通过摄像头实时识别牌面并提供最佳出牌策略建议。
 
 ## 🎯 核心功能
 
-- **实时牌面识别**：通过眼镜摄像头捕捉用户手牌和桌面已出牌
-- **AI 出牌建议**：基于掼蛋规则引擎计算最佳出牌策略
-- **HUD 悬浮提示**：在眼镜光机上显示半透明提示层，不遮挡视线
-- **出牌记录**：自动记录所有已打出的牌，支持历史查询
-- **离线运行**：本地识别和计算，无需网络连接
+- **实时牌面识别**：通过眼镜摄像头捕捉手牌和桌面出牌
+- **智能出牌建议**：基于掼蛋规则引擎计算最优出牌策略
+- **HUD 悬浮窗提示**：在眼镜透显上叠加半透明提示信息
+- **语音播报**：支持 TTS 语音提示，减少视觉干扰
+- **历史记录**：完整记录对局过程，支持赛后复盘
+- **离线运行**：本地 MLKit OCR + 云端 API fallback，确保低延迟
 
-## 📋 技术架构
+## 🏗️ 技术架构
 
-### 技术栈
-- **语言**：Kotlin 1.9.20
-- **UI 框架**：Jetpack Compose + Material Design 3
-- **相机处理**：CameraX
-- **数据库**：Room
-- **目标平台**：Android 9+ (API 28+)
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      UI Layer (Jetpack Compose)              │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ MainActivity│  │HistoryActivity│  │ HUDOverlayService  │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+├─────────────────────────────────────────────────────────────┤
+│                    Service Layer                             │
+│  ┌──────────────────────────┐  ┌──────────────────────────┐ │
+│  │ GameAssistantService     │  │ HUDOverlayService        │ │
+│  │ - CameraX 采集           │  │ - 悬浮窗显示             │ │
+│  │ - 帧处理 & OCR           │  │ - TTS 语音播报           │ │
+│  │ - 策略计算               │  │ - 实时更新               │ │
+│  └──────────────────────────┘  └──────────────────────────┘ │
+├─────────────────────────────────────────────────────────────┤
+│                    Vision Layer                              │
+│  ┌──────────────────────────┐  ┌──────────────────────────┐ │
+│  │ CameraAnalyzer           │  │ CardRecognizer           │ │
+│  │ - 帧分析                 │  │ - TFLite 模型推理        │ │
+│  │ - ROI 裁剪               │  │ - 牌面分类               │ │
+│  └──────────────────────────┘  └──────────────────────────┘ │
+├─────────────────────────────────────────────────────────────┤
+│                    Logic Layer                               │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ Card        │  │ CardType    │  │ PlayStrategy        │  │
+│  │ GuandanRule │  │CardTypeRecog│  │ - 最佳出牌计算      │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+├─────────────────────────────────────────────────────────────┤
+│                    Data Layer (Room)                         │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ CardEntity  │  │ GameEntity  │  │ PlayRecordEntity    │  │
+│  │ CardDao     │  │GameRecordDao│  │ CardRepository      │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+```
 
-### 项目结构
+## 📁 项目结构
+
 ```
 app/src/main/java/com/example/guandanassistant/
-├── MainActivity.kt              # 主界面
-├── GuandanApplication.kt        # Application 入口
-├── database/                    # 数据层
-│   ├── CardEntity.kt           # 牌面数据实体
-│   ├── CardDao.kt              # 数据访问对象
-│   └── AppDatabase.kt          # Room 数据库
-├── logic/                       # 业务逻辑层
-│   ├── Card.kt                 # 扑克牌数据类
-│   ├── CardType.kt             # 牌型枚举与判断
-│   ├── CardTypeRecognizer.kt   # 牌型识别器
-│   └── PlayStrategy.kt         # 出牌策略计算
-├── service/                     # 后台服务
-│   ├── GameAssistantService.kt # 游戏辅助服务（摄像头）
-│   └── HUDOverlayService.kt    # 悬浮窗服务
-├── ui/                          # UI 组件
-│   ├── CameraPreview.kt        # 相机预览
-│   └── HistoryActivity.kt      # 历史记录页面
-├── vision/                      # 视觉处理
-│   ├── CameraAnalyzer.kt       # 相机帧分析
-│   └── CardRecognizer.kt       # 牌面识别器
-└── network/                     # 网络服务
-    └── OcrApiService.kt        # OCR API 调用
+├── MainActivity.kt              # 主界面：服务控制、权限管理
+├── GuandanApplication.kt        # Application 初始化
+├── database/
+│   ├── AppDatabase.kt           # Room 数据库
+│   ├── CardDao.kt               # 牌数据访问接口
+│   ├── CardEntity.kt            # 牌实体类
+│   └── GameRecordDao.kt         # 游戏记录 DAO
+├── logic/
+│   ├── Card.kt                  # 扑克牌数据类
+│   ├── CardType.kt              # 牌型枚举
+│   ├── CardTypeRecognizer.kt    # 牌型识别器
+│   ├── GuandanRule.kt           # 掼蛋规则引擎
+│   └── PlayStrategy.kt          # 出牌策略计算器
+├── network/
+│   └── OcrApiService.kt         # OCR 识别服务（本地 + 云端）
+├── repository/
+│   └── CardRepository.kt        # 数据仓库
+├── service/
+│   ├── GameAssistantService.kt  # 后台游戏辅助服务
+│   └── HUDOverlayService.kt     # HUD 悬浮窗服务
+├── ui/
+│   ├── CameraPreview.kt         # 相机预览组件
+│   └── HistoryActivity.kt       # 历史记录页面
+└── vision/
+    ├── CameraAnalyzer.kt        # 摄像头帧分析器
+    └── CardRecognizer.kt        # 扑克牌识别器（TFLite）
 ```
 
-## 🔧 构建指南
+## 🔧 技术栈
 
-### 环境要求
+| 模块 | 技术 |
+|------|------|
+| UI 框架 | Jetpack Compose + Material 3 |
+| 相机 | CameraX (ImageAnalysis) |
+| OCR | MLKit Text Recognition + CSDN OCR API |
+| 数据库 | Room Persistence Library |
+| 异步 | Kotlin Coroutines + Flow |
+| 机器学习 | TensorFlow Lite |
+| 语音 | Android TTS |
+| 悬浮窗 | SYSTEM_ALERT_WINDOW |
+
+## 🚀 快速开始
+
+### 1. 环境要求
+
 - Android Studio Hedgehog (2023.1.1) 或更高版本
 - JDK 17
-- Android SDK 34
-- Gradle 8.2
+- Android SDK 28+ (推荐 34)
+- 雷鸟 X3 Pro 眼镜设备
 
-### 构建步骤
+### 2. 构建项目
 
-1. **克隆项目**
 ```bash
+# 克隆项目
 git clone <repository-url>
 cd GuandanAssistant
-```
 
-2. **使用 Android Studio 打开项目**
-
-3. **同步 Gradle 依赖**
-   - 打开项目后等待 Gradle 自动同步
-   - 或执行：`./gradlew build`
-
-4. **构建 APK**
-```bash
+# 使用 Gradle 构建
 ./gradlew assembleDebug
 ```
 
-APK 输出位置：`app/build/outputs/apk/debug/app-debug.apk`
+### 3. 安装到眼镜
 
-5. **安装到设备**
 ```bash
+# 通过 ADB 安装
 adb install app/build/outputs/apk/debug/app-debug.apk
+
+# 或直接拖拽 APK 到眼镜进行安装
 ```
 
-## 📱 使用说明
+### 4. 使用说明
 
-### 首次使用
+1. **首次启动**：授予相机权限和悬浮窗权限
+2. **开始游戏**：点击「开始游戏辅助」按钮
+3. **佩戴眼镜**：确保摄像头对准牌桌
+4. **查看提示**：HUD 悬浮窗将实时显示最佳出牌建议
+5. **语音播报**：可选开启 TTS 语音提示
+6. **历史记录**：赛后点击「查看出牌记录」复盘
 
-1. **安装 APK**
-   - 将 APK 文件传输到雷鸟 X3 Pro 眼镜
-   - 在眼镜上安装应用
+## 🎮 掼蛋规则支持
 
-2. **授予权限**
-   - 打开应用后授予相机权限
-   - 授予悬浮窗权限（显示在其他应用上层）
+### 支持的牌型
 
-3. **启动辅助**
-   - 点击「开始游戏辅助」按钮
-   - 确保眼镜摄像头对准牌桌
+- ✅ 单张、对子、三张
+- ✅ 三带一、三带二
+- ✅ 顺子（5 张以上连续）
+- ✅ 连对（3 对以上连续）
+- ✅ 木板（两连三）
+- ✅ 钢板（三连三）
+- ✅ 炸弹（四张）
+- ✅ 王炸（双王）
+- ✅ 四带二、四带两对
 
-### 游戏过程中
+### 特殊规则
 
-- **实时提示**：HUD 悬浮窗显示当前最佳出牌建议
-- **出牌记录**：自动记录所有已打出的牌
-- **历史查询**：点击「查看出牌记录」浏览完整历史
-
-### 掼蛋规则支持
-
-- ✅ 单张、对子、三张、三带二
-- ✅ 顺子、连对、钢板
-- ✅ 炸弹、四王炸
-- ✅ 逢人配（百搭牌）
-- ✅ 同花顺
+- **级牌（逢人配）**：红心级牌可当作任意牌使用
+- **进贡规则**：支持双下进贡、还贡逻辑
+- **升级规则**：头游升 2 级，双下升 3 级
 
 ## ⚙️ 配置说明
 
-### API 配置
+### OCR API 配置
 
-OCR 识别使用 CSDN Models API：
-- **接口地址**：`https://models.csdn.net/v1/images/ocr`
-- **API Key**：已在代码中配置
+在 `app/build.gradle.kts` 中配置：
 
-### 相机设置
+```kotlin
+buildConfigField("String", "OCR_API_KEY", "\"your-api-key\"")
+buildConfigField("String", "OCR_API_URL", "\"https://models.csdn.net/v1/images/ocr\"")
+```
 
-- **分辨率**：1920x1080
-- **帧率**：30fps
-- **格式**：YUV420 / NV21
+### 相机参数
 
-### HUD 悬浮窗
+- 分辨率：640×360（适配眼镜）
+- 帧率：5-8 FPS（限流省电）
+- 格式：YUV_420_888 / RGBA_8888
+- 自动对焦：关闭（减少抖动）
 
-- **位置**：屏幕顶部居中
-- **透明度**：70% 黑色背景
-- **刷新率**：实时更新
+## 📊 性能优化
 
-## 🛠️ 开发指南
+1. **帧率控制**：500ms 间隔分析，避免过度消耗 CPU
+2. **ROI 裁剪**：仅识别手掌/桌面区域，减少处理量
+3. **结果投票**：多次识别取众数，提高准确率
+4. **离线优先**：MLKit 本地识别，失败时 fallback 到云端
+5. **后台服务**：Foreground Service 保证持续运行
 
-### 添加新牌型
+## 🔒 权限说明
 
-在 `CardType.kt` 中添加新的牌型枚举，然后在 `CardTypeRecognizer.kt` 中实现识别逻辑。
+| 权限 | 用途 |
+|------|------|
+| CAMERA | 摄像头采集牌面图像 |
+| SYSTEM_ALERT_WINDOW | HUD 悬浮窗显示 |
+| FOREGROUND_SERVICE | 后台持续运行 |
+| INTERNET | 云端 OCR 备用接口 |
 
-### 优化识别准确率
+## 📝 TODO
 
-1. 调整相机曝光参数
-2. 优化图像预处理算法
-3. 训练专用的扑克牌检测模型
-
-### 自定义 UI 主题
-
-修改 `themes.xml` 和 `colors.xml` 中的颜色配置。
+- [ ] 添加手势控制（挥手切换模式）
+- [ ] 支持多人牌局识别（4 家位置检测）
+- [ ] 增加记牌器功能（剩余牌概率统计）
+- [ ] 优化 TFLite 模型精度（自定义训练）
+- [ ] 添加蓝牙连接手机同步数据
+- [ ] 支持其他扑克游戏（斗地主、跑得快等）
 
 ## 📄 许可证
 
 MIT License
 
-## 🤝 贡献
+## 👥 贡献
 
 欢迎提交 Issue 和 Pull Request！
 
-## 📞 技术支持
-
-如有问题，请通过以下方式联系：
-- GitHub Issues
-- 邮件：support@example.com
-
 ---
 
-**注意**：本应用仅供娱乐和学习使用，请勿用于赌博等非法活动。
+**注意**：本应用仅供学习和个人娱乐使用，请勿用于赌博或其他非法活动。
